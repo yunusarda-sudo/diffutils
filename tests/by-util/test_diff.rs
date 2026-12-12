@@ -1755,3 +1755,39 @@ fn unified_missing_newline_deletions_first() {
             s.ends_with("@@ -1 +1,2 @@\n-1\n\\ No newline at end of file\n+0\n+1\n")
         });
 }
+
+// --ignore-tab-expansion (-E): tabs and the equivalent spaces compare as equal.
+#[test]
+fn ignore_tab_expansion_treats_tab_as_spaces() {
+    let (at, ts) = at_and_ts!();
+    at.write("a", "hello\tworld\n");
+    at.write("b", "hello   world\n");
+
+    // Without -E, tab != spaces => files differ.
+    ts.ucmd().args(&["-u", "a", "b"]).fails_with_code(1);
+
+    // With -E, tab is expanded to spaces => files are identical.
+    ts.ucmd()
+        .args(&["-E", "-u", "a", "b"])
+        .succeeds()
+        .no_stdout();
+}
+
+// Deletions before insertions in unified diff output (multiple hunks).
+#[test]
+fn unified_deletions_before_insertions() {
+    let (at, ts) = at_and_ts!();
+    at.write("a", "1\n2\n3\n4\n5\n");
+    at.write("b", "1\nX\n3\nY\n5\n");
+
+    ts.ucmd()
+        .args(&["-u", "a", "b"])
+        .fails_with_code(1)
+        .stdout_str_check(|s| {
+            let del2 = s.find("\n-2\n").unwrap();
+            let ins_x = s.find("\n+X\n").unwrap();
+            let del4 = s.find("\n-4\n").unwrap();
+            let ins_y = s.find("\n+Y\n").unwrap();
+            del2 < ins_x && del4 < ins_y
+        });
+}
